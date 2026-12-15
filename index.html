@@ -46,10 +46,13 @@ header h1 span{color:var(--cut)}
 .th[aria-current=true]{border-color:var(--ink)}
 .th img{width:100%;height:100%;object-fit:cover;display:block}
 .th .no{position:absolute;left:4px;top:4px;font-size:12px;background:rgba(0,0,0,.65);border-radius:6px;padding:0 5px}
-.th .bd{position:absolute;left:3px;right:3px;bottom:3px;display:flex;flex-wrap:wrap;gap:3px}
+.th .bd{position:absolute;left:3px;right:36px;bottom:22px;display:flex;flex-wrap:wrap;gap:3px}
 .th .bd i{font-style:normal;font-size:11px;border-radius:6px;padding:0 5px;background:rgba(0,0,0,.7)}
 .th .bd .s{background:var(--star);color:#1a1300}.th .bd .k{background:var(--keep);color:#04140f}.th .bd .w{background:var(--ink);color:var(--bg)}
 .th.off img{opacity:.3}.th.off::after{content:"buang";position:absolute;inset:auto 0 40% 0;text-align:center;font-size:12px;font-weight:700;color:var(--cut)}
+.th .dr{position:absolute;right:3px;bottom:3px;width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,.65);display:grid;place-items:center;font-size:16px;touch-action:none;cursor:grab}
+.th .du{position:absolute;left:4px;bottom:4px;font-size:11px;background:rgba(0,0,0,.65);border-radius:6px;padding:0 5px;font-variant-numeric:tabular-nums}
+.th.drag{opacity:.5}.rail .ph2{height:4px;border-radius:2px;background:var(--star);flex:none}
 .th .x{position:absolute;right:3px;top:3px;width:26px;height:26px;min-height:0;padding:0;border-radius:8px;background:rgba(0,0,0,.65);font-size:14px;line-height:26px}
 .addth{aspect-ratio:9/16;display:grid;place-items:center;border:2px dashed var(--line);border-radius:10px;color:var(--dim);font-size:13px;text-align:center;cursor:pointer;padding:4px}
 .main{min-width:0}
@@ -59,6 +62,8 @@ header h1 span{color:var(--cut)}
 .nav{display:flex;align-items:center;gap:8px;margin-top:8px}
 .nav b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;text-align:center}
 .nav button{min-width:52px;padding:0 10px}
+.ord{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;color:var(--dim)}
+.ord span{flex:1}.ord button{min-height:36px;font-size:13px;padding:0 10px}
 .bar{position:relative;height:52px;background:var(--panel);border-radius:10px;overflow:hidden;touch-action:none;cursor:pointer;margin-top:8px}
 .bar .r{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--keep) 40%,transparent);border-left:2px solid var(--keep);border-right:2px solid var(--keep)}
 .bar .r.sel{background:color-mix(in srgb,var(--star) 55%,transparent);border-color:var(--star)}
@@ -88,6 +93,7 @@ header h1 span{color:var(--cut)}
 <div class="player"><div class="empty" id="empty">Pilih semua video kegiatan sekaligus.<br>Semua tanda masuk ke satu marker.</div><video id="v" playsinline preload="metadata" hidden></video></div>
 <div id="edit" hidden>
 <div class="nav"><button id="prev" aria-label="Video sebelumnya">‹</button><b id="cname"></b><button id="next" aria-label="Video berikutnya">›</button></div>
+<div class="ord"><span id="ordtxt">Urutan di video jadi</span><button id="up">↑ Lebih awal</button><button id="down">↓ Lebih akhir</button></div>
 <div class="bar" id="bar" aria-label="Timeline klip. Ketuk bagian hijau untuk memilihnya."></div>
 <div class="time"><span id="cur">0.00</span><span id="pos"></span><span id="dur">0.00</span></div>
 <div class="row r4"><button id="b1">−1 dtk</button><button id="bf">−⅕</button><button id="play">Putar</button><button id="ff">+⅕</button></div>
@@ -153,12 +159,14 @@ header h1 span{color:var(--cut)}
 <style>
 .save{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:20px 12px 12px}
 .save div{max-width:900px;margin:0 auto;display:flex;gap:8px}
+.est{max-width:900px;margin:0 auto 6px;display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--dim);background:var(--panel);border-radius:10px;padding:6px 12px}
+.est b{color:var(--ink);font-variant-numeric:tabular-nums}.est.over b{color:var(--cut)}
 #simpan{flex:1;min-height:56px;background:var(--ink);color:var(--bg);font-size:18px;font-weight:800}
 .msg{max-width:900px;margin:14px auto 0;padding:0 12px;color:var(--dim);font-size:14px}
 #raw{display:block;width:calc(100% - 24px);max-width:876px;margin:8px auto 0;min-height:120px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;font:13px/1.4 ui-monospace,monospace;padding:8px}
 </style>
 <div class="msg" id="msg"></div>
-<div class="save"><div><button id="simpan">Simpan marker</button><button id="salin" hidden>Salin</button></div></div>
+<div class="save"><div class="est" id="est" hidden><span id="estl">Perkiraan durasi</span><b id="estv"></b></div><div><button id="simpan">Simpan marker</button><button id="salin" hidden>Salin</button></div></div>
 
 <script>
 // Gaya dasar dan preset bawaan. Preset hanya menimpa sebagian nilai; sisanya dari BASE.
@@ -770,20 +778,21 @@ const v=$('v'),bar=$('bar');
 const TRANS=[['Tanpa transisi (cut)','none'],['Cross Dissolve'],['Dip to Black'],['Dip to White'],['Film Dissolve'],['Additive Dissolve'],['Non-Additive Dissolve'],['Push'],['Slide'],['Split'],['Center Split'],['Band Slide'],['Wipe'],['Band Wipe'],['Barn Doors'],['Clock Wipe'],['Radial Wipe'],['Iris Round'],['Iris Box'],['Iris Diamond'],['Iris Cross'],['Cross Zoom'],['Page Peel'],['Page Turn']];
 const POS=[['awal','Awal video','dari layar hitam ke klip pertama'],['tengah','Tengah','setiap pergantian klip'],['akhir','Akhir video','dari klip terakhir ke layar hitam']];
 const KEY='apm2';
-let S={judul:'',durasi:60,caption:'podcast',tmode:'sama',trans:{awal:'Cross Dissolve',tengah:'Cross Dissolve',akhir:'Cross Dissolve'},marks:{}};
+let S={judul:'',durasi:60,caption:'podcast',tmode:'sama',trans:{awal:'Cross Dissolve',tengah:'Cross Dissolve',akhir:'Cross Dissolve'},marks:{},order:[]};
 let clips=[],sel=-1,openIn=null,selR=-1,undo=[],redo=[];
 const keyOf=c=>c.size+'|'+c.name;
 const mk=c=>S.marks[keyOf(c)]||(S.marks[keyOf(c)]={bagian:[],bintang:false,wawancara:false,buang:false});
 const snap=()=>JSON.stringify(S);
 function change(fn){undo.push(snap());if(undo.length>200)undo.shift();redo=[];fn();openIn=null;after()}
-function after(){store();rail();draw();toggles();tbtn();$('judul').value=S.judul;$('durasi').value=S.durasi||60;$('durv').textContent=(S.durasi||60)+' dtk';styleBtns();transUI()}
+function applyOrder(){const c0=cur(),idx=k=>{const i=(S.order||[]).indexOf(k);return i<0?1e9:i};clips.sort((a,b)=>idx(keyOf(a))-idx(keyOf(b))||a.t-b.t||a.name.localeCompare(b.name));if(c0)sel=clips.indexOf(c0)}
+function after(){applyOrder();store();rail();est();navUI();draw();toggles();tbtn();$('judul').value=S.judul;$('durasi').value=S.durasi||60;$('durv').textContent=(S.durasi||60)+' dtk';styleBtns();transUI()}
 function tbtn(){$('undo').disabled=!undo.length&&openIn===null;$('redo').disabled=!redo.length;const c=cur(),m=c&&S.marks[keyOf(c)];$('del').disabled=!(m&&selR>=0&&selR<m.bagian.length);$('clear').disabled=!(m&&(m.bagian.length||m.bintang||m.wawancara||m.buang))}
 $('undo').onclick=()=>{if(openIn!==null){openIn=null;draw();tbtn();return}if(!undo.length)return;redo.push(snap());S=JSON.parse(undo.pop());selR=-1;after()};
 $('redo').onclick=()=>{if(!redo.length)return;undo.push(snap());S=JSON.parse(redo.pop());selR=-1;after()};
 function store(){try{localStorage.setItem(KEY,snap())}catch(e){}}
 try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.marks)S=Object.assign(S,o)}catch(e){}
 let jt=null;$('judul').addEventListener('input',e=>{if(jt===null){undo.push(snap());redo=[]}clearTimeout(jt);jt=setTimeout(()=>{jt=null},800);S.judul=e.target.value;store();tbtn()});
-let dt=null;$('durasi').addEventListener('input',e=>{if(dt===null){undo.push(snap());redo=[]}clearTimeout(dt);dt=setTimeout(()=>{dt=null},800);S.durasi=+e.target.value;$('durv').textContent=S.durasi+' dtk';store();tbtn()});
+let dt=null;$('durasi').addEventListener('input',e=>{if(dt===null){undo.push(snap());redo=[]}clearTimeout(dt);dt=setTimeout(()=>{dt=null},800);S.durasi=+e.target.value;$('durv').textContent=S.durasi+' dtk';store();tbtn();est()});
 
 const f2=x=>(Math.round(x*100)/100).toFixed(2);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -794,8 +803,9 @@ function addFiles(list){
   const fs=[...list].filter(f=>/^video\//.test(f.type)||/\.(mp4|mov|m4v|3gp|webm|mkv)$/i.test(f.name));if(!fs.length)return;
   const was=clips.length;
   fs.forEach(f=>{if(clips.some(c=>c.size===f.size&&c.name===f.name))return;clips.push({file:f,name:f.name,size:f.size,t:f.lastModified||0,durasi:0,url:URL.createObjectURL(f),thumb:''})});
-  clips.sort((a,b)=>a.t-b.t||a.name.localeCompare(b.name));
-  rail();if(sel<0||was===0)choose(0);else{sel=clips.indexOf(cur())}
+  // video baru masuk di belakang urutan, sesuai waktu rekam
+  S.order=S.order||[];clips.slice().sort((a,b)=>a.t-b.t||a.name.localeCompare(b.name)).forEach(c=>{if(!S.order.includes(keyOf(c)))S.order.push(keyOf(c))});
+  const c0=cur();applyOrder();store();rail();est();if(sel<0||was===0)choose(0);else choose(clips.indexOf(c0))
   thumbs();
 }
 ['files','files2'].forEach(id=>$(id).addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''}));
@@ -803,7 +813,7 @@ let busy=false;
 async function thumbs(){
   if(busy)return;busy=true;
   for(const c of clips){if(c.thumb)continue;
-    try{c.thumb=await grab(c);rail()}catch(e){c.thumb='-'}}
+    try{c.thumb=await grab(c);rail();est()}catch(e){c.thumb='-'}}
   busy=false;
 }
 function grab(c){return new Promise((ok,no)=>{
@@ -818,19 +828,40 @@ function rail(){
   $('rail').querySelectorAll('.th').forEach(n=>n.remove());
   clips.forEach((c,i)=>{const m=S.marks[keyOf(c)]||{bagian:[]},b=document.createElement('button');
     b.className='th'+(m.buang?' off':'');b.setAttribute('aria-current',i===sel);b.dataset.i=i;b.setAttribute('aria-label',(i+1)+'. '+c.name);
-    b.innerHTML=(c.thumb&&c.thumb!=='-'?`<img alt="" src="${c.thumb}">`:'')+`<span class="no">${i+1}</span><span class="x" data-x="${i}" role="button" aria-label="Keluarkan dari daftar">×</span><span class="bd">${m.wawancara?'<i class="w">W</i>':''}${m.bintang?'<i class="s">★</i>':''}${m.bagian.length?`<i class="k">${m.bagian.length}</i>`:''}</span>`;
+    b.innerHTML=(c.thumb&&c.thumb!=='-'?`<img alt="" src="${c.thumb}">`:'')+`<span class="no">${i+1}</span><span class="x" data-x="${i}" role="button" aria-label="Keluarkan dari daftar">×</span><span class="dr" data-d="${i}" aria-hidden="true">≡</span><span class="du">${fmt(estOf(c))}</span><span class="bd">${m.wawancara?'<i class="w">W</i>':''}${m.bintang?'<i class="s">★</i>':''}${m.bagian.length?`<i class="k">${m.bagian.length}</i>`:''}</span>`;
     $('rail').insertBefore(b,add)});
   const a=$('rail').querySelector('[aria-current=true]');if(a&&a.scrollIntoViewIfNeeded)a.scrollIntoViewIfNeeded(false);
 }
 $('rail').addEventListener('click',e=>{
   const x=e.target.closest('[data-x]');
   if(x){e.stopPropagation();const i=+x.dataset.x,c=clips[i],k=keyOf(c),had=S.marks[k];
-    if(had)change(()=>{delete S.marks[k]});URL.revokeObjectURL(c.url);clips.splice(i,1);
+    change(()=>{delete S.marks[k];S.order=(S.order||[]).filter(x=>x!==k)});URL.revokeObjectURL(c.url);clips.splice(i,1);
     if(!clips.length){sel=-1;v.hidden=true;v.removeAttribute('src');$('empty').hidden=false;$('edit').hidden=true;rail();return}
     if(sel===i)choose(Math.min(i,clips.length-1));else{if(sel>i)sel--;rail()}return}
-  const b=e.target.closest('.th');if(b)choose(+b.dataset.i)});
+  if(e.target.closest('.dr'))return;const b=e.target.closest('.th');if(b)choose(+b.dataset.i)});
 function choose(i){if(i<0||i>=clips.length)return;sel=i;openIn=null;selR=-1;const c=clips[i];v.hidden=false;$('empty').hidden=true;$('edit').hidden=false;v.src=c.url;$('cname').textContent=c.name;$('pos').textContent=(i+1)+' / '+clips.length;
-  v.onloadedmetadata=()=>{c.durasi=v.duration;$('dur').textContent=f2(v.duration);draw()};$('prev').disabled=i===0;$('next').disabled=i===clips.length-1;rail();toggles();draw();tbtn()}
+  v.onloadedmetadata=()=>{c.durasi=v.duration;$('dur').textContent=f2(v.duration);draw();rail();est()};navUI();rail();toggles();draw();tbtn()}
+function navUI(){if(sel<0)return;$('pos').textContent=(sel+1)+' / '+clips.length;$('prev').disabled=sel===0;$('next').disabled=sel===clips.length-1;$('up').disabled=sel===0;$('down').disabled=sel===clips.length-1;$('ordtxt').textContent='Urutan '+(sel+1)+' / '+clips.length}
+function moveTo(from,to){if(to<0||to>=clips.length||from===to)return;const c=clips[from];change(()=>{const arr=clips.map(keyOf);const [k]=arr.splice(from,1);arr.splice(to,0,k);S.order=arr.concat((S.order||[]).filter(x=>!arr.includes(x)))});choose(clips.indexOf(c))}
+$('up').onclick=()=>moveTo(sel,sel-1);$('down').onclick=()=>moveTo(sel,sel+1);
+// seret ≡ di thumbnail untuk memindah urutan
+let drag=null;
+$('rail').addEventListener('pointerdown',e=>{const h=e.target.closest('.dr');if(!h)return;e.preventDefault();e.stopPropagation();const i=+h.dataset.d;h.setPointerCapture(e.pointerId);drag={from:i,to:i,h};$('rail').querySelectorAll('.th')[i].classList.add('drag')});
+$('rail').addEventListener('pointermove',e=>{if(!drag)return;const ths=[...$('rail').querySelectorAll('.th')];let to=ths.length-1;for(let j=0;j<ths.length;j++){const r=ths[j].getBoundingClientRect();if(e.clientY<r.top+r.height/2){to=j;break}}
+  drag.to=to>drag.from?to-1:to;if(e.clientY>ths[ths.length-1].getBoundingClientRect().bottom)drag.to=ths.length-1;
+  $('rail').querySelectorAll('.ph2').forEach(n=>n.remove());const ph=document.createElement('div');ph.className='ph2';const ref=ths[to>drag.from?to:to];if(e.clientY>ths[ths.length-1].getBoundingClientRect().top+ths[ths.length-1].getBoundingClientRect().height/2)ths[ths.length-1].after(ph);else ref.before(ph);
+  const rr=$('rail').getBoundingClientRect();if(e.clientY<rr.top+30)$('rail').scrollTop-=12;if(e.clientY>rr.bottom-30)$('rail').scrollTop+=12});
+const endDrag=()=>{if(!drag)return;const d=drag;drag=null;$('rail').querySelectorAll('.ph2').forEach(n=>n.remove());$('rail').querySelectorAll('.th').forEach(n=>n.classList.remove('drag'));if(d.to!==d.from)moveTo(d.from,d.to)};
+$('rail').addEventListener('pointerup',endDrag);$('rail').addEventListener('pointercancel',endDrag);
+// ---------- perkiraan durasi ----------
+// bagian ditandai = jumlah bagiannya; dibuang = 0; wawancara tanpa bagian = utuh (jeda/eee nanti dibuang Autopilot);
+// B-roll tanpa bagian = utuh dikurangi goyangan awal/akhir (~1 dtk), maks 10 dtk
+function estOf(c){const m=S.marks[keyOf(c)]||{bagian:[]},d=c.durasi||0;if(m.buang)return 0;if(m.bagian.length)return m.bagian.reduce((a,r)=>a+r[1]-r[0],0);if(m.wawancara)return d;return Math.min(10,Math.max(Math.min(1.5,d),d-1))}
+const fmt=x=>x>=60?Math.floor(x/60)+':'+String(Math.round(x%60)).padStart(2,'0'):Math.round(x)+' dtk';
+function est(){if(!clips.length){$('est').hidden=true;return}const tot=clips.reduce((a,c)=>a+estOf(c),0),max=S.durasi||60,unk=clips.some(c=>!c.durasi);
+  $('est').hidden=false;$('est').classList.toggle('over',tot>max);$('estv').textContent=(unk?'± ':'')+fmt(tot)+' / maks '+fmt(max);
+  const brollCut=clips.filter(c=>{const m=S.marks[keyOf(c)]||{bagian:[]};return !m.buang&&!m.bagian.length&&!m.wawancara}).length;
+  $('estl').textContent=tot>max?(brollCut?'Perkiraan (B-roll akan dipendekkan)':'Perkiraan (melebihi maks)'):'Perkiraan durasi'}
 $('prev').onclick=()=>choose(sel-1);$('next').onclick=()=>choose(sel+1);
 function cur(){return clips[sel]}
 
@@ -904,14 +935,16 @@ $('openm').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
   try{const raw=await f.text(),d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));if(d.autopilot!=='marker')throw 0;
     change(()=>{if(typeof d.judul==='string')S.judul=d.judul;if(+d.durasi)S.durasi=+d.durasi;if(d.caption)S.caption=d.caption;
       if(d.transisi){S.trans=Object.assign({},S.trans,d.transisi);S.tmode=(S.trans.awal===S.trans.tengah&&S.trans.tengah===S.trans.akhir)?'sama':'atur'}
-      (d.klip||[]).forEach(k=>{S.marks[(+k.ukuran)+'|'+k.nama]={bagian:k.bagian||[],bintang:!!k.bintang,wawancara:!!k.wawancara,buang:!!k.buang}})});
-    msg('Marker dibuka: '+(d.klip||[]).length+' klip bertanda. Pilih videonya (+ Video), tandanya muncul lagi.')}
+      (d.klip||[]).forEach(k=>{S.marks[(+k.ukuran)+'|'+k.nama]={bagian:k.bagian||[],bintang:!!k.bintang,wawancara:!!k.wawancara,buang:!!k.buang}});
+      const ks=(d.klip||[]).filter(k=>isFinite(+k.urutan)&&k.urutan!==null).sort((a,b)=>a.urutan-b.urutan).map(k=>(+k.ukuran)+'|'+k.nama);if(ks.length)S.order=ks.concat((S.order||[]).filter(x=>!ks.includes(x)))});
+    msg('Marker dibuka: '+(d.klip||[]).length+' klip. Pilih videonya (+ Video), tandanya muncul lagi.')}
   catch(err){msg('File ini bukan marker Autopilot.')}});
 
 // ---------- simpan ----------
 function data(){const byKey={};clips.forEach(c=>byKey[keyOf(c)]=c);
-  return {autopilot:'marker',v:3,judul:S.judul.trim(),durasi:S.durasi||60,dibuat:new Date().toString(),caption:S.caption,transisi:S.trans,
-    klip:Object.keys(S.marks).filter(k=>byKey[k]).map(k=>{const c=byKey[k],m=S.marks[k];return{nama:c.name,ukuran:c.size,durasi:+(c.durasi||0).toFixed(2),bintang:m.bintang,wawancara:m.wawancara,buang:m.buang,bagian:m.bagian}}).filter(x=>x.bagian.length||x.bintang||x.wawancara||x.buang)}}
+  return {autopilot:'marker',v:4,judul:S.judul.trim(),durasi:S.durasi||60,dibuat:new Date().toString(),caption:S.caption,transisi:S.trans,
+    perkiraan:+clips.reduce((a,c)=>a+estOf(c),0).toFixed(1),
+    klip:clips.map((c,i)=>{const m=S.marks[keyOf(c)]||{bagian:[]};return{nama:c.name,ukuran:c.size,durasi:+(c.durasi||0).toFixed(2),urutan:i,bintang:!!m.bintang,wawancara:!!m.wawancara,buang:!!m.buang,bagian:m.bagian||[]}})}}
 let dl=null;const inClaude=!!(window.claude&&window.claude.use);
 (async()=>{if(!inClaude)return;try{dl=await window.claude.use('downloads')}catch(e){dl=null}if(!dl)$('salin').hidden=false})();
 $('simpan').onclick=async()=>{
