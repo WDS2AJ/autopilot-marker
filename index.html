@@ -101,7 +101,8 @@ header h1 span{color:var(--cut)}
 <div class="ranges" id="ranges" aria-label="Bagian yang dipakai"></div>
 <div class="tools"><button id="undo" disabled>↶ Undo</button><button id="redo" disabled>↷ Redo</button><button id="del" disabled>Hapus bagian</button><button id="clear" disabled>Hapus tanda klip</button></div>
 <div class="tog"><button id="wawa" aria-pressed="false">Wawancara</button><button id="star" aria-pressed="false">Take terbaik</button><button id="buang" aria-pressed="false">Jangan dipakai</button></div>
-<p class="hint">Wawancara: tandai bagian yang dipakai (cut to cut). B-roll cukup dibiarkan: Autopilot membuang goyangan di awal dan akhir rekaman, dan kalau pan diulang, memilih take terbaiknya.</p>
+<p class="hint warn" id="wtip" hidden>Bagian yang ditandai panjang. Kalau ini wawancara, tekan <b>Wawancara</b> (kalau lupa, Autopilot tetap mengenalinya dari suara).</p>
+<p class="hint">Wawancara: tandai bagian yang dipakai (cut to cut). B-roll cukup dibiarkan: Autopilot membuang goyangan di awal dan akhir rekaman, dan kalau pan diulang, memilih take terbaiknya. B-roll yang diurutkan <b>setelah</b> wawancara dipakai menutupi wawancara itu (suara wawancara tetap jalan).</p>
 </div>
 </section>
 </div>
@@ -112,6 +113,10 @@ header h1 span{color:var(--cut)}
 .set input[type=text]{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px}
 .dur{display:flex;align-items:center;gap:12px}
 .dur input{flex:1;accent-color:var(--cut)}
+.dur input.off{opacity:.35}
+.hint.warn{color:#f2c25b;font-weight:600}
+#auto{min-height:40px;border-radius:999px;padding:0 14px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+#auto[aria-pressed=true]{background:var(--cut);color:#06140b;border-color:var(--cut)}
 .dur output{font-family:Archivo,sans-serif;font-weight:800;font-size:22px;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
 </style>
 <section class="card" aria-label="Pengaturan video">
@@ -120,7 +125,8 @@ header h1 span{color:var(--cut)}
 <label>Judul video <small class="hint" style="margin:0;font-weight:400">boleh kosong = nama folder. Tidak perlu sama dengan folder; salah ketik atau huruf besar-kecil tidak masalah.</small>
 <input id="judul" type="text" placeholder="mis. Pentas Seni 2026"></label>
 <label for="durasi">Durasi maksimal</label>
-<div class="dur"><input id="durasi" type="range" min="15" max="120" step="5" value="60" aria-describedby="durv"><output id="durv">60 dtk</output></div>
+<div class="dur"><button id="auto" aria-pressed="true">Otomatis</button><input id="durasi" type="range" min="15" max="180" step="5" value="60" aria-describedby="durv"><output id="durv">Otomatis</output></div>
+<p class="hint" id="durhint" style="margin:0">Otomatis: semua yang ditandai dipakai, tanpa batas. Geser untuk membatasi: wawancara dipangkas (kalimat inti) dan B-roll dipendekkan supaya pas.</p>
 </div>
 </section>
 
@@ -778,21 +784,24 @@ const v=$('v'),bar=$('bar');
 const TRANS=[['Tanpa transisi (cut)','none'],['Cross Dissolve'],['Dip to Black'],['Dip to White'],['Film Dissolve'],['Additive Dissolve'],['Non-Additive Dissolve'],['Push'],['Slide'],['Split'],['Center Split'],['Band Slide'],['Wipe'],['Band Wipe'],['Barn Doors'],['Clock Wipe'],['Radial Wipe'],['Iris Round'],['Iris Box'],['Iris Diamond'],['Iris Cross'],['Cross Zoom'],['Page Peel'],['Page Turn']];
 const POS=[['awal','Awal video','dari layar hitam ke klip pertama'],['tengah','Tengah','setiap pergantian klip'],['akhir','Akhir video','dari klip terakhir ke layar hitam']];
 const KEY='apm2';
-let S={judul:'',durasi:60,caption:'podcast',tmode:'sama',trans:{awal:'Cross Dissolve',tengah:'Cross Dissolve',akhir:'Cross Dissolve'},marks:{},order:[]};
+let S={v:5,judul:'',durasi:0,lastDur:60,caption:'podcast',tmode:'sama',trans:{awal:'Cross Dissolve',tengah:'Cross Dissolve',akhir:'Cross Dissolve'},marks:{},order:[]};
 let clips=[],sel=-1,openIn=null,selR=-1,undo=[],redo=[];
 const keyOf=c=>c.size+'|'+c.name;
 const mk=c=>S.marks[keyOf(c)]||(S.marks[keyOf(c)]={bagian:[],bintang:false,wawancara:false,buang:false});
 const snap=()=>JSON.stringify(S);
 function change(fn){undo.push(snap());if(undo.length>200)undo.shift();redo=[];fn();openIn=null;after()}
 function applyOrder(){const c0=cur(),idx=k=>{const i=(S.order||[]).indexOf(k);return i<0?1e9:i};clips.sort((a,b)=>idx(keyOf(a))-idx(keyOf(b))||a.t-b.t||a.name.localeCompare(b.name));if(c0)sel=clips.indexOf(c0)}
-function after(){applyOrder();store();rail();est();navUI();draw();toggles();tbtn();$('judul').value=S.judul;$('durasi').value=S.durasi||60;$('durv').textContent=(S.durasi||60)+' dtk';styleBtns();transUI()}
+function after(){applyOrder();store();rail();est();navUI();draw();toggles();tbtn();$('judul').value=S.judul;durUI();styleBtns();transUI()}
 function tbtn(){$('undo').disabled=!undo.length&&openIn===null;$('redo').disabled=!redo.length;const c=cur(),m=c&&S.marks[keyOf(c)];$('del').disabled=!(m&&selR>=0&&selR<m.bagian.length);$('clear').disabled=!(m&&(m.bagian.length||m.bintang||m.wawancara||m.buang))}
 $('undo').onclick=()=>{if(openIn!==null){openIn=null;draw();tbtn();return}if(!undo.length)return;redo.push(snap());S=JSON.parse(undo.pop());selR=-1;after()};
 $('redo').onclick=()=>{if(!redo.length)return;undo.push(snap());S=JSON.parse(redo.pop());selR=-1;after()};
 function store(){try{localStorage.setItem(KEY,snap())}catch(e){}}
-try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.marks)S=Object.assign(S,o)}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.marks){const old=!o.v;S=Object.assign(S,o);if(old){S.v=5;S.lastDur=S.durasi||60;S.durasi=0}}}catch(e){}
 let jt=null;$('judul').addEventListener('input',e=>{if(jt===null){undo.push(snap());redo=[]}clearTimeout(jt);jt=setTimeout(()=>{jt=null},800);S.judul=e.target.value;store();tbtn()});
-let dt=null;$('durasi').addEventListener('input',e=>{if(dt===null){undo.push(snap());redo=[]}clearTimeout(dt);dt=setTimeout(()=>{dt=null},800);S.durasi=+e.target.value;$('durv').textContent=S.durasi+' dtk';store();tbtn();est()});
+window.__apm={get S(){return S},get clips(){return clips},data:()=>data(),choose:i=>choose(i),change:f=>change(f),mk:c=>mk(c),cur:()=>cur()}; // untuk uji otomatis
+function durUI(){const on=!(S.durasi>0);$('auto').setAttribute('aria-pressed',on);$('durasi').classList.toggle('off',on);$('durasi').value=on?(S.lastDur||60):S.durasi;$('durv').textContent=on?'Otomatis':S.durasi+' dtk'}
+let dt=null;$('durasi').addEventListener('input',e=>{if(dt===null){undo.push(snap());redo=[]}clearTimeout(dt);dt=setTimeout(()=>{dt=null},800);S.durasi=S.lastDur=+e.target.value;durUI();store();tbtn();est()});
+$('auto').onclick=()=>change(()=>{if(S.durasi>0){S.lastDur=S.durasi;S.durasi=0}else S.durasi=S.lastDur||60});
 
 const f2=x=>(Math.round(x*100)/100).toFixed(2);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -858,8 +867,12 @@ $('rail').addEventListener('pointerup',endDrag);$('rail').addEventListener('poin
 // B-roll tanpa bagian = utuh dikurangi goyangan awal/akhir (~1 dtk), maks 10 dtk
 function estOf(c){const m=S.marks[keyOf(c)]||{bagian:[]},d=c.durasi||0;if(m.buang)return 0;if(m.bagian.length)return m.bagian.reduce((a,r)=>a+r[1]-r[0],0);if(m.wawancara)return d;return Math.min(10,Math.max(Math.min(1.5,d),d-1))}
 const fmt=x=>x>=60?Math.floor(x/60)+':'+String(Math.round(x%60)).padStart(2,'0'):Math.round(x)+' dtk';
-function est(){if(!clips.length){$('est').hidden=true;return}const tot=clips.reduce((a,c)=>a+estOf(c),0),max=S.durasi||60,unk=clips.some(c=>!c.durasi);
-  $('est').hidden=false;$('est').classList.toggle('over',tot>max);$('estv').textContent=(unk?'± ':'')+fmt(tot)+' / maks '+fmt(max);
+// B-roll setelah wawancara menutupi wawancara itu (tidak menambah durasi) selama masih muat
+function total(){let tot=0,cap=0,seenI=false;clips.forEach(c=>{const m=S.marks[keyOf(c)]||{bagian:[]},e=estOf(c);if(m.buang)return;
+  if(m.wawancara){tot+=e;cap=Math.max(0,e-5);seenI=true}else if(seenI&&cap>=Math.min(e,7)+2){cap-=Math.min(e,7)+2}else tot+=e});return tot}
+function est(){if(!clips.length){$('est').hidden=true;return}const tot=total(),auto=!(S.durasi>0),max=S.durasi,unk=clips.some(c=>!c.durasi);
+  $('est').hidden=false;$('est').classList.toggle('over',!auto&&tot>max);$('estv').textContent=(unk?'± ':'')+fmt(tot)+(auto?'':' / maks '+fmt(max));
+  if(auto){$('estl').textContent='Perkiraan durasi';return}
   const brollCut=clips.filter(c=>{const m=S.marks[keyOf(c)]||{bagian:[]};return !m.buang&&!m.bagian.length&&!m.wawancara}).length;
   $('estl').textContent=tot>max?(brollCut?'Perkiraan (B-roll akan dipendekkan)':'Perkiraan (melebihi maks)'):'Perkiraan durasi'}
 $('prev').onclick=()=>choose(sel-1);$('next').onclick=()=>choose(sel+1);
@@ -895,7 +908,7 @@ $('out').onclick=()=>{const c=cur(),a=openIn,b=v.currentTime;
     nb.forEach(r=>{const l=out[out.length-1];if(l&&r[0]<=l[1])l[1]=Math.max(l[1],r[1]);else out.push(r.slice())});m.bagian=out});msg('')};
 $('del').onclick=()=>{const c=cur(),m=c&&S.marks[keyOf(c)];if(!m||selR<0)return;const j=selR;selR=-1;change(()=>{m.bagian.splice(j,1)})};
 $('clear').onclick=()=>{const c=cur();if(!c)return;selR=-1;change(()=>{delete S.marks[keyOf(c)]})};
-function toggles(){const c=cur(),m=c&&S.marks[keyOf(c)]||{};['star:bintang','wawa:wawancara','buang:buang'].forEach(p=>{const[id,k]=p.split(':');$(id).setAttribute('aria-pressed',!!m[k])})}
+function toggles(){const c=cur(),m=c&&S.marks[keyOf(c)]||{};$('wtip').hidden=!(c&&!m.wawancara&&!m.buang&&(m.bagian||[]).reduce((a,r)=>a+r[1]-r[0],0)>20);['star:bintang','wawa:wawancara','buang:buang'].forEach(p=>{const[id,k]=p.split(':');$(id).setAttribute('aria-pressed',!!m[k])})}
 ['star:bintang','wawa:wawancara','buang:buang'].forEach(p=>{const[id,k]=p.split(':');$(id).onclick=()=>{const c=cur();if(!c)return;change(()=>{const m=mk(c);m[k]=!m[k]})}});
 
 // ---------- gaya caption ----------
@@ -933,7 +946,7 @@ $('tsel').addEventListener('change',e=>{const s=e.target.closest('select');if(!s
 // ---------- buka marker lama ----------
 $('openm').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const raw=await f.text(),d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));if(d.autopilot!=='marker')throw 0;
-    change(()=>{if(typeof d.judul==='string')S.judul=d.judul;if(+d.durasi)S.durasi=+d.durasi;if(d.caption)S.caption=d.caption;
+    change(()=>{if(typeof d.judul==='string')S.judul=d.judul;if(d.durasi===0||/^oto/i.test(String(d.durasi)))S.durasi=0;else if(+d.durasi){S.durasi=S.lastDur=+d.durasi}if(d.caption)S.caption=d.caption;
       if(d.transisi){S.trans=Object.assign({},S.trans,d.transisi);S.tmode=(S.trans.awal===S.trans.tengah&&S.trans.tengah===S.trans.akhir)?'sama':'atur'}
       (d.klip||[]).forEach(k=>{S.marks[(+k.ukuran)+'|'+k.nama]={bagian:k.bagian||[],bintang:!!k.bintang,wawancara:!!k.wawancara,buang:!!k.buang}});
       const ks=(d.klip||[]).filter(k=>isFinite(+k.urutan)&&k.urutan!==null).sort((a,b)=>a.urutan-b.urutan).map(k=>(+k.ukuran)+'|'+k.nama);if(ks.length)S.order=ks.concat((S.order||[]).filter(x=>!ks.includes(x)))});
@@ -942,8 +955,8 @@ $('openm').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
 
 // ---------- simpan ----------
 function data(){const byKey={};clips.forEach(c=>byKey[keyOf(c)]=c);
-  return {autopilot:'marker',v:4,judul:S.judul.trim(),durasi:S.durasi||60,dibuat:new Date().toString(),caption:S.caption,transisi:S.trans,
-    perkiraan:+clips.reduce((a,c)=>a+estOf(c),0).toFixed(1),
+  return {autopilot:'marker',v:5,judul:S.judul.trim(),durasi:S.durasi>0?S.durasi:0,dibuat:new Date().toString(),caption:S.caption,transisi:S.trans,
+    perkiraan:+total().toFixed(1),
     klip:clips.map((c,i)=>{const m=S.marks[keyOf(c)]||{bagian:[]};return{nama:c.name,ukuran:c.size,durasi:+(c.durasi||0).toFixed(2),urutan:i,bintang:!!m.bintang,wawancara:!!m.wawancara,buang:!!m.buang,bagian:m.bagian||[]}})}}
 let dl=null;const inClaude=!!(window.claude&&window.claude.use);
 (async()=>{if(!inClaude)return;try{dl=await window.claude.use('downloads')}catch(e){dl=null}if(!dl)$('salin').hidden=false})();

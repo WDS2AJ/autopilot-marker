@@ -1,5 +1,5 @@
 // Autopilot Marker: simpan halaman agar bisa dibuka tanpa sinyal. Ganti VERSI tiap ada pembaruan.
-const VERSI = 'marker-v4';
+const VERSI = 'marker-v5';
 const INTI = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSI).then(c => c.addAll(INTI))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
