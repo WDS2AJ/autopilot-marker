@@ -7,6 +7,7 @@
 <meta name="claude:search" content="Alat penanda edit video untuk HP: pilih banyak klip sekaligus, berpindah lewat deretan thumbnail di samping seperti panel layer, tandai bagian yang dipakai dengan undo, redo dan hapus, tandai take terbaik, wawancara atau klip yang dibuang, atur judul, durasi, gaya caption dengan preview animasi, dan transisi awal, tengah, akhir. Semua tersimpan dalam satu file marker untuk mesin edit otomatis. Tampilan gelap seperti panel editor video.">
 <meta name="theme-color" content="#0f1012">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Archivo:wght@500;700;800&family=Bebas+Neue&family=Bricolage+Grotesque:wght@800&family=Caveat:wght@700&family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600;700;800&family=Instrument+Serif:ital@1&family=Luckiest+Guy&family=Manrope:wght@600;700&family=Montserrat:wght@800;900&family=Playfair+Display:ital,wght@0,500;1,600&family=Poppins:wght@600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -127,6 +128,11 @@ header h1 span{color:var(--cut)}
 <label for="durasi">Durasi maksimal</label>
 <div class="dur"><button id="auto" aria-pressed="true">Otomatis</button><input id="durasi" type="range" min="15" max="180" step="5" value="60" aria-describedby="durv"><output id="durv">Otomatis</output></div>
 <p class="hint" id="durhint" style="margin:0">Otomatis: semua yang ditandai dipakai, tanpa batas. Geser untuk membatasi: wawancara dipangkas (kalimat inti) dan B-roll dipendekkan supaya pas.</p>
+<label>Gaya video</label>
+<div class="tmode" id="gaya" style="margin-top:0"><button data-g="" aria-pressed="true">Otomatis</button><button data-g="montase" aria-pressed="false">Montase</button><button data-g="wawancara" aria-pressed="false">Wawancara</button></div>
+<p class="hint" id="gayahint" style="margin:0">Otomatis: 20 klip atau lebih tanpa tanda Wawancara = montase. Montase: rangkaian B-roll urut waktu, potongan lurus, suara asli hanya di momen pendek (salam, terima kasih), testimoni jadi video kedua. Wawancara: omongan jadi tulang punggung, B-roll menutupi.</p>
+<label>Musik <small class="hint" style="margin:0;font-weight:400">nama file di folder Autopilot\Musik atau folder kegiatan, mis. Kazoom. Kosong = tanpa musik.</small>
+<input id="musik" type="text" placeholder="kosong = tanpa musik"></label>
 </div>
 </section>
 
@@ -784,14 +790,18 @@ const v=$('v'),bar=$('bar');
 const TRANS=[['Tanpa transisi (cut)','none'],['Cross Dissolve'],['Dip to Black'],['Dip to White'],['Film Dissolve'],['Additive Dissolve'],['Non-Additive Dissolve'],['Push'],['Slide'],['Split'],['Center Split'],['Band Slide'],['Wipe'],['Band Wipe'],['Barn Doors'],['Clock Wipe'],['Radial Wipe'],['Iris Round'],['Iris Box'],['Iris Diamond'],['Iris Cross'],['Cross Zoom'],['Page Peel'],['Page Turn']];
 const POS=[['awal','Awal video','dari layar hitam ke klip pertama'],['tengah','Tengah','setiap pergantian klip'],['akhir','Akhir video','dari klip terakhir ke layar hitam']];
 const KEY='apm2';
-let S={v:5,judul:'',durasi:0,lastDur:60,caption:'podcast',tmode:'sama',trans:{awal:'Cross Dissolve',tengah:'Cross Dissolve',akhir:'Cross Dissolve'},marks:{},order:[]};
+let S={v:5,judul:'',durasi:0,lastDur:60,caption:'podcast',tmode:'sama',trans:{awal:'Cross Dissolve',tengah:'Cross Dissolve',akhir:'Cross Dissolve'},marks:{},order:[],gaya:'',musik:''};
 let clips=[],sel=-1,openIn=null,selR=-1,undo=[],redo=[];
 const keyOf=c=>c.size+'|'+c.name;
 const mk=c=>S.marks[keyOf(c)]||(S.marks[keyOf(c)]={bagian:[],bintang:false,wawancara:false,buang:false});
 const snap=()=>JSON.stringify(S);
 function change(fn){undo.push(snap());if(undo.length>200)undo.shift();redo=[];fn();openIn=null;after()}
 function applyOrder(){const c0=cur(),idx=k=>{const i=(S.order||[]).indexOf(k);return i<0?1e9:i};clips.sort((a,b)=>idx(keyOf(a))-idx(keyOf(b))||a.t-b.t||a.name.localeCompare(b.name));if(c0)sel=clips.indexOf(c0)}
-function after(){applyOrder();store();rail();est();navUI();draw();toggles();tbtn();$('judul').value=S.judul;durUI();styleBtns();transUI()}
+function after(){applyOrder();store();rail();est();navUI();draw();toggles();tbtn();$('judul').value=S.judul;durUI();styleBtns();transUI();gayaUI()}
+// v0.7: gaya video + musik. Pilih Montase = transisi otomatis jadi "Tanpa transisi (cut)" (bisa diubah lagi).
+function gayaUI(){document.querySelectorAll('#gaya button').forEach(b=>b.setAttribute('aria-pressed',String((S.gaya||'')===b.dataset.g)));if(document.activeElement!==$('musik'))$('musik').value=S.musik||''}
+document.querySelectorAll('#gaya button').forEach(b=>b.onclick=()=>change(()=>{S.gaya=b.dataset.g;if(S.gaya==='montase'){S.trans={awal:'none',tengah:'none',akhir:'none'};S.tmode='sama'}}));
+let mt=null;$('musik').addEventListener('input',e=>{if(mt===null){undo.push(snap());redo=[]}clearTimeout(mt);mt=setTimeout(()=>{mt=null},800);S.musik=e.target.value;store();tbtn()});
 function tbtn(){$('undo').disabled=!undo.length&&openIn===null;$('redo').disabled=!redo.length;const c=cur(),m=c&&S.marks[keyOf(c)];$('del').disabled=!(m&&selR>=0&&selR<m.bagian.length);$('clear').disabled=!(m&&(m.bagian.length||m.bintang||m.wawancara||m.buang))}
 $('undo').onclick=()=>{if(openIn!==null){openIn=null;draw();tbtn();return}if(!undo.length)return;redo.push(snap());S=JSON.parse(undo.pop());selR=-1;after()};
 $('redo').onclick=()=>{if(!redo.length)return;undo.push(snap());S=JSON.parse(redo.pop());selR=-1;after()};
@@ -948,6 +958,7 @@ $('openm').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
   try{const raw=await f.text(),d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));if(d.autopilot!=='marker')throw 0;
     change(()=>{if(typeof d.judul==='string')S.judul=d.judul;if(d.durasi===0||/^oto/i.test(String(d.durasi)))S.durasi=0;else if(+d.durasi){S.durasi=S.lastDur=+d.durasi}if(d.caption)S.caption=d.caption;
       if(d.transisi){S.trans=Object.assign({},S.trans,d.transisi);S.tmode=(S.trans.awal===S.trans.tengah&&S.trans.tengah===S.trans.akhir)?'sama':'atur'}
+      if(typeof d.gaya==='string')S.gaya=d.gaya;if(typeof d.musik==='string')S.musik=d.musik;
       (d.klip||[]).forEach(k=>{S.marks[(+k.ukuran)+'|'+k.nama]={bagian:k.bagian||[],bintang:!!k.bintang,wawancara:!!k.wawancara,buang:!!k.buang}});
       const ks=(d.klip||[]).filter(k=>isFinite(+k.urutan)&&k.urutan!==null).sort((a,b)=>a.urutan-b.urutan).map(k=>(+k.ukuran)+'|'+k.nama);if(ks.length)S.order=ks.concat((S.order||[]).filter(x=>!ks.includes(x)))});
     msg('Marker dibuka: '+(d.klip||[]).length+' klip. Pilih videonya (+ Video), tandanya muncul lagi.')}
@@ -955,7 +966,7 @@ $('openm').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
 
 // ---------- simpan ----------
 function data(){const byKey={};clips.forEach(c=>byKey[keyOf(c)]=c);
-  return {autopilot:'marker',v:5,judul:S.judul.trim(),durasi:S.durasi>0?S.durasi:0,dibuat:new Date().toString(),caption:S.caption,transisi:S.trans,
+  return {autopilot:'marker',v:5,judul:S.judul.trim(),durasi:S.durasi>0?S.durasi:0,dibuat:new Date().toString(),caption:S.caption,transisi:S.trans,gaya:S.gaya||'',musik:(S.musik||'').trim(),
     perkiraan:+total().toFixed(1),
     klip:clips.map((c,i)=>{const m=S.marks[keyOf(c)]||{bagian:[]};return{nama:c.name,ukuran:c.size,durasi:+(c.durasi||0).toFixed(2),urutan:i,bintang:!!m.bintang,wawancara:!!m.wawancara,buang:!!m.buang,bagian:m.bagian||[]}})}}
 let dl=null;const inClaude=!!(window.claude&&window.claude.use);
@@ -972,9 +983,10 @@ $('simpan').onclick=async()=>{
   showRaw(text,name)};
 function showRaw(text,name){let r=$('raw');if(!r){r=document.createElement('textarea');r.id='raw';r.readOnly=true;$('msg').after(r)}r.value=text;msg('Tidak bisa menyimpan file di sini. Salin teks di bawah, lalu di Google Drive buat file bernama "'+name+'" di folder kegiatan dan tempel isinya.')}
 $('salin').onclick=async()=>{const t=JSON.stringify(data());try{await navigator.clipboard.writeText(t);msg('Tersalin. Tempel ke file MARKER….txt di folder kegiatan di Drive.')}catch(e){showRaw(t,'MARKER.txt')}};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 after();
 }
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
